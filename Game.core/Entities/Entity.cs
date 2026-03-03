@@ -12,7 +12,22 @@ namespace Game.core.Entities
         public bool IsMarkedForRemoval { get; private set; }
 
         public PositionComponent? Position { get; set; }
-        public StatsComponent? Stats { get; set; }
+
+        private StatsComponent? _stats;
+        public StatsComponent? Stats
+        {
+            get => _stats;
+            set
+            {
+                _stats = value;
+
+                if (_stats != null)
+                {
+                    _stats.OwnerId = Id;
+                }
+            }
+        }
+
         public MovementComponent? Movement { get; set; }
 
         public Entity(int id)

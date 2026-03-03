@@ -32,16 +32,27 @@ namespace Game.core.Simulation
 
         public int CurrentTick => _currentTick;
 
-        public void RunTicks(int tickCount)
+        public void RunTicksRealTime(int tickCount, int ticksPerSecond)
         {
+            int delayMs = 1000 / ticksPerSecond;
+
             for (int i = 0; i < tickCount; i++)
             {
+                var startTime = DateTime.UtcNow;
+
                 Update();
+
+                var elapsed = (DateTime.UtcNow - startTime).TotalMilliseconds;
+                var remainingDelay = delayMs - (int)elapsed;
+
+                if (remainingDelay > 0)
+                    Thread.Sleep(remainingDelay);
             }
         }
 
         public void Update()
         {
+            Console.WriteLine($"Tick {_currentTick}");
             float deltaTime = Time.GetScaledDelta(Config.FixedDeltaTime);
 
             if (deltaTime <= 0f)
@@ -62,21 +73,7 @@ namespace Game.core.Simulation
             }
 
             EntityManager.CleanupRemoved();
-
-            foreach (var entity in EntityManager.ActiveEntities)
-            {
-                if (entity.Stats != null && entity.IsAlive)
-                {
-                    entity.Stats.Regenerate(deltaTime);
-                }
-
-                if (!entity.IsAlive)
-                {
-                    EntityManager.MarkForRemoval(entity);
-                }
-            }
-
-            EntityManager.CleanupRemoved();
         }
+
     }
 }

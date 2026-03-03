@@ -7,6 +7,7 @@ namespace Game.core.Utilities
     public enum AttackState
     {
         Ready,
-        WindingUp
+        WindingUp,
+        Recovering
     }
 }

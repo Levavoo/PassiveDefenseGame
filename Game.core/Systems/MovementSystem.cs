@@ -1,6 +1,7 @@
 ﻿using Game.core.Components;
 using Game.core.Entities;
 using Game.core.Map;
+using Game.core.Stats;
 using Game.core.Utilities;
 using System;
 using System.Collections.Generic;
@@ -9,15 +10,23 @@ using System.Text;
 namespace Game.core.Systems
 {
     public class MovementSystem
-    {
+    {   
+
         public void Update(EntityManager entityManager, GridMap map, float deltaTime)
         {
             foreach (var entity in entityManager.ActiveEntities)
             {
-                if (!entity.IsAlive || entity.Position == null || entity.Movement == null)
+                if (!entity.IsAlive ||
+                    entity.Position == null ||
+                    entity.Movement == null ||
+                    entity.Stats == null)
                     continue;
 
+                // Update movement cooldown timer
                 entity.Movement.UpdateCooldown(deltaTime);
+
+                if (!entity.Stats.CanMove)
+                    continue;
 
                 if (!entity.Movement.CanMove)
                     continue;
@@ -27,12 +36,17 @@ namespace Game.core.Systems
                 if (target == null || target.Position == null)
                     continue;
 
-                if (SpatialUtility.IsInRange(entity.Position.Value, target.Position.Value, 1))
+                // Range check respects footprint
+                if (IsTouching(entity.Position.Value, target.Position.Value))
                     continue;
 
                 TryMoveTowards(entity, target, map);
 
-                entity.Movement.TriggerMovementCooldown();
+                // Use derived movement speed
+                float movementSpeed =
+                    entity.Stats.Stats.GetValue(StatType.MovementSpeed);
+
+                entity.Movement.TriggerMovementCooldown(movementSpeed);
             }
         }
 
@@ -61,6 +75,16 @@ namespace Game.core.Systems
             return nearest;
         }
 
+        private bool IsTouching(PositionComponent a, PositionComponent b)
+        {
+            int dx = Math.Abs(a.X - b.X);
+            int dy = Math.Abs(a.Y - b.Y);
+
+            int combinedRadius = a.Size + b.Size;
+
+            return dx <= combinedRadius && dy <= combinedRadius;
+        }
+
         private void TryMoveTowards(Entity entity, Entity target, GridMap map)
         {
             var current = entity.Position!.Value;
@@ -69,7 +93,10 @@ namespace Game.core.Systems
             int dx = Math.Sign(targetPos.X - current.X);
             int dy = Math.Sign(targetPos.Y - current.Y);
 
-            var newPos = new PositionComponent(current.X + dx, current.Y + dy, current.Size);
+            var newPos = new PositionComponent(
+                current.X + dx,
+                current.Y + dy,
+                current.Size);
 
             map.Release(current);
 
@@ -82,7 +109,9 @@ namespace Game.core.Systems
             map.Occupy(newPos);
             entity.Position = newPos;
 
-            Console.WriteLine($"Tick Move: Entity {entity.Id} moved to ({newPos.X},{newPos.Y})");
+            Console.WriteLine(
+                $"Tick Move: Entity {entity.Id} moved to ({newPos.X},{newPos.Y})");
         }
+        
     }
 }

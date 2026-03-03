@@ -1,4 +1,6 @@
-﻿using Game.core.Entities;
+﻿using Game.core.Combat;
+using Game.core.Entities;
+using Game.core.Stats;
 using Game.core.Utilities;
 using System;
 using System.Collections.Generic;
@@ -10,42 +12,56 @@ namespace Game.core.Systems
 
     public class CombatSystem
     {
+        private readonly DamageSystem _damageSystem = new();
         public void Update(EntityManager entityManager, float deltaTime)
         {
+
             foreach (var attacker in entityManager.ActiveEntities)
             {
-                if (!attacker.IsAlive || attacker.Position == null || attacker.Stats == null)
+                if (!attacker.IsAlive ||
+                    attacker.Position == null ||
+                    attacker.Stats == null)
                     continue;
 
                 var stats = attacker.Stats;
 
-                stats.UpdateCombatTimers(deltaTime);
-
                 var target = FindTargetInRange(attacker, entityManager, 1);
 
-                if (target == null || target.Stats == null)
-                    continue;
+                bool windUpFinished = stats.UpdateCombatTimers(deltaTime);
 
-                // Start wind-up
-                if (stats.CanStartAttack)
+                // Impact moment
+                if (windUpFinished && target != null && target.Stats != null)
                 {
-                    stats.StartWindUp();
-                    Console.WriteLine($"Entity {attacker.Id} begins wind-up");
-                    continue;
-                }
+                    float attackPower =
+                        attacker.Stats.Stats.GetValue(StatType.AttackPower);
 
-                // Apply damage after wind-up finishes
-                if (stats.CurrentAttackState == AttackState.Ready &&
-                    stats.AttackCooldownRemaining <= 0f)
-                {
-                    float damage = stats.BaseAttackPower;
+                    var packet = new DamagePacket(
+                        hpDamage: attackPower,
+                        balanceDamage: attackPower * 0.5f,
+                        type: DamageType.Physical,
+                        sourceId: attacker.Id,
+                        targetId: target.Id);
 
-                    target.Stats.TakeDamage(damage, DamageType.Physical);
+                    var result =
+                        _damageSystem.ResolveDamage(target.Stats, packet);
+
+                    Console.WriteLine(
+                        $"Impact: Entity {attacker.Id} hits Entity {target.Id} " +
+                        $"for {result.FinalHpDamage:0.##}. Target HP: {target.Stats.CurrentHP:0.##}");
 
                     stats.TriggerAttackCooldown();
 
                     Console.WriteLine(
-                        $"Impact: Entity {attacker.Id} hits Entity {target.Id} for {damage}. Target HP: {target.Stats.CurrentHP}");
+                        $"Impact: Entity {attacker.Id} hits Entity {target.Id} " +
+                        $"for {result.FinalHpDamage:0.##}. " +
+                        $"Target HP: {target.Stats.CurrentHP:0.##}");
+                }
+
+                // Start wind-up
+                if (target != null && stats.CanStartAttack)
+                {
+                    stats.StartWindUp();
+                    Console.WriteLine($"Entity {attacker.Id} begins wind-up");
                 }
             }
         }
